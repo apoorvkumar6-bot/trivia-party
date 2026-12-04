@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#2b1065" />
+  <title>Trivia Party</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎉</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="bg-shapes" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+
+  <header class="topbar">
+    <div class="brand">🎉 Trivia Party</div>
+    <div class="top-actions">
+      <span id="roomBadge" class="room-badge hidden"></span>
+      <button id="muteBtn" class="icon-btn" aria-label="Mute sounds" title="Sound on/off">🔊</button>
+    </div>
+  </header>
+
+  <div id="conn" class="conn hidden">Reconnecting…</div>
+
+  <main id="app">
+    <!-- HOME -->
+    <section id="screen-home" class="screen">
+      <div class="hero">
+        <div class="logo-bounce">🎉</div>
+        <h1>Trivia Party</h1>
+        <p class="sub">Play live trivia with friends: one link, everyone's phone.</p>
+      </div>
+      <label class="field">
+        <span>Your nickname</span>
+        <input id="nameInput" maxlength="16" autocomplete="nickname" placeholder="e.g. Captain Quiz" />
+      </label>
+      <div id="joinBox" class="card join-card">
+        <label class="field">
+          <span>Room code</span>
+          <input id="codeInput" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ABCD" class="code-input" />
+        </label>
+        <button id="joinBtn" class="btn btn-green big">Join game</button>
+      </div>
+      <div class="or"><span>or</span></div>
+      <button id="createBtn" class="btn btn-yellow big">✨ Host a new game</button>
+      <p id="homeError" class="error" role="alert"></p>
+    </section>
+
+    <!-- LOBBY -->
+    <section id="screen-lobby" class="screen hidden">
+      <div class="card code-card">
+        <div class="label">Room code</div>
+        <div id="lobbyCode" class="big-code">----</div>
+        <button id="shareBtn" class="btn btn-blue">📤 Share invite link</button>
+        <div id="shareMsg" class="share-msg"></div>
+      </div>
+
+      <div id="hostControls" class="card hidden">
+        <div class="label">Pick a category</div>
+        <div id="catGrid" class="cat-grid"></div>
+        <div class="label">Number of questions</div>
+        <div id="countRow" class="count-row"></div>
+        <button id="startBtn" class="btn btn-green big">🚀 Start game</button>
+      </div>
+      <div id="guestInfo" class="card hidden">
+        <div class="label">Up next</div>
+        <div id="guestSettings" class="guest-settings"></div>
+        <p class="waiting">Waiting for the host to start<span class="dots"></span></p>
+      </div>
+
+      <div class="card">
+        <div class="label">Players (<span id="playerCount">0</span>)</div>
+        <div id="playerChips" class="chips"></div>
+      </div>
+      <button id="leaveBtn" class="btn btn-ghost">Leave room</button>
+    </section>
+
+    <!-- LOADING -->
+    <section id="screen-loading" class="screen hidden center">
+      <div class="get-ready">
+        <div id="loadingEmoji" class="loading-emoji">🎲</div>
+        <h2>Get ready!</h2>
+        <p id="loadingCat" class="sub"></p>
+        <div class="spinner"></div>
+      </div>
+    </section>
+
+    <!-- QUESTION + REVEAL -->
+    <section id="screen-question" class="screen hidden">
+      <div class="q-header">
+        <div id="qProgress" class="pill">Q 1/10</div>
+        <div class="timer" aria-live="off">
+          <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="19"/><circle id="timerRing" class="ring" cx="22" cy="22" r="19"/></svg>
+          <span id="timerNum">15</span>
+        </div>
+        <div id="answeredPill" class="pill">0/0 ✓</div>
+      </div>
+      <div class="q-card">
+        <div id="qText" class="q-text"></div>
+      </div>
+      <div id="answers" class="answers"></div>
+      <div id="feedback" class="feedback hidden"></div>
+      <div id="miniBoard" class="card board hidden">
+        <div class="board-head"><span class="label">Leaderboard</span><button id="nextBtn" class="btn btn-small btn-yellow hidden">Next ▶</button></div>
+        <ol id="boardList" class="board-list"></ol>
+        <div id="nextIn" class="next-in"></div>
+      </div>
+      <div id="explain" class="explain hidden"></div>
+    </section>
+
+    <!-- FINAL -->
+    <section id="screen-final" class="screen hidden">
+      <h2 class="final-title">🏆 Final results</h2>
+      <div id="podium" class="podium"></div>
+      <div class="card board">
+        <ol id="finalList" class="board-list"></ol>
+      </div>
+      <button id="againBtn" class="btn btn-green big hidden">🔁 Play again</button>
+      <p id="againWait" class="waiting hidden">Waiting for the host to start another round<span class="dots"></span></p>
+      <button id="leaveBtn2" class="btn btn-ghost">Leave room</button>
+    </section>
+  </main>
+
+  <canvas id="confetti" aria-hidden="true"></canvas>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/sound.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
