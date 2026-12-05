@@ -106,12 +106,20 @@ async function health() {
 
 async function testCategories() {
   console.log('\n▶ Question sources: every category yields 15 valid questions');
-  const { getQuestions, CATEGORIES } = require('../questions/sources');
+  const { getQuestions, getMixedQuestions, CATEGORIES } = require('../questions/sources');
+  const bank = require('../questions/bank');
   for (const c of CATEGORIES) {
     const r = await getQuestions(c.id, 15);
-    const ok = r.questions.length === 15 && r.questions.every((q) => new Set([q.a, ...q.w]).size === 4 && q.q);
-    check(ok, `${c.name}: ${r.questions.length} questions (${r.onlineUsed} live${r.onlineError ? `, online error: ${r.onlineError}` : ''})`);
+    const ok = r.questions.length === 15 && r.questions.every((q) => new Set([q.a, ...q.w]).size === 4 && q.q && q.category === c.id);
+    const built = (bank[c.id] || []).length;
+    check(ok && built >= 15, `${c.name}: ${r.questions.length} questions (${r.onlineUsed} live, ${built} built-in${r.onlineError ? `, online error: ${r.onlineError}` : ''})`);
+    await sleep(ENV.TRIVIA_OFFLINE === '1' ? 0 : 300);
   }
+  console.log('\n▶ Edge case: 8 topics, 5 questions');
+  const eight = ['geography', 'history', 'science', 'space', 'flags', 'mcu', 'food', 'aot'];
+  const r = await getMixedQuestions(eight, 5);
+  const cats = r.questions.map((q) => q.category);
+  check(r.questions.length === 5 && new Set(cats).size === 5 && cats.every((c) => eight.includes(c)), `5 questions from 5 different chosen topics (${cats.join(', ')})`);
 }
 
 async function main() {
@@ -140,16 +148,33 @@ async function main() {
     const notHost = await bots[0].emit('start', {});
     check(notHost && !notHost.ok, 'non-host cannot start the game');
 
-    host.socket.emit('settings', { category: 'demonslayer', count: 5 });
-    await waitFor(() => bots[1].state.settings.category === 'demonslayer' && bots[1].state.settings.count === 5, 3000, 'settings');
-    check(true, 'host settings (Demon Slayer, 5 Qs) broadcast to everyone');
+    const TOPICS = ['demonslayer', 'geography', 'ophthalmology'];
+    host.socket.emit('settings', { categories: TOPICS, count: 5 });
+    await waitFor(() => bots[1].state.settings.categories.length === 3 && bots[1].state.settings.count === 5, 3000, 'settings');
+    check(true, 'host picked 3 topics + 5 questions; broadcast to everyone');
+    host.socket.emit('settings', { toggle: 'geography' });
+    await waitFor(() => !bots[1].state.settings.categories.includes('geography'), 3000, 'toggle off');
+    host.socket.emit('settings', { toggle: 'geography' });
+    await waitFor(() => bots[1].state.settings.categories.includes('geography'), 3000, 'toggle on');
+    check(true, 'host can toggle a topic off and on');
+    bots[0].socket.emit('settings', { categories: ['food'] });
+    await sleep(200);
+    check(!host.state.settings.categories.includes('food'), 'non-host cannot change topics');
+    host.socket.emit('settings', { categories: ['nonsense'] });
+    await sleep(200);
+    check(host.state.settings.categories.length === 3, 'invalid topic ids are ignored');
 
     console.log('\n▶ Game with disconnect/rejoin');
     [host, ...bots].forEach((b) => (b.autoplay = true));
-    const t0 = Date.now();
     check((await host.emit('start', {})).ok, 'host started game');
-    await waitFor(() => host.state.phase === 'question', 10000, 'first question');
+    await waitFor(() => host.state.phase === 'question', 20000, 'first question');
+    const t0 = Date.now();
     check(host.state.question.choices.length === 4 && host.state.reveal === undefined, 'question has 4 choices, no answer leaked');
+    const seenTopics = [];
+    host.socket.on('state', (s) => {
+      if (s.phase === 'question' && s.gameId === host.state.gameId && seenTopics.length === s.index) seenTopics.push(s.question.category);
+    });
+    seenTopics.push(host.state.question.category);
     await waitFor(() => host.state.phase === 'reveal', 6000, 'first reveal');
     check(Date.now() - t0 < 3000 + 200 + 1500, 'reveal comes early once everyone answered');
 
@@ -175,6 +200,11 @@ async function main() {
     check(c.me().score === keptScore && ['question', 'reveal'].includes(c.state.phase), `rejoined into live game with score ${c.me().score}`);
 
     await waitFor(() => host.state.phase === 'final', 30000, 'final');
+    console.log('\n▶ Topic mix');
+    const counts = TOPICS.map((t) => seenTopics.filter((x) => x === t).length);
+    check(seenTopics.length === 5 && seenTopics.every((t) => TOPICS.includes(t)), `every question came from a chosen topic (${seenTopics.join(', ')})`);
+    check(Math.max(...counts) - Math.min(...counts) <= 1, `topics evenly spread (${counts.join('/')})`);
+
     console.log('\n▶ Scoring & podium');
     let scoringOk = true;
     for (const b of [host, ...bots]) {
@@ -203,8 +233,7 @@ async function main() {
     host.socket.emit('playAgain');
     await waitFor(() => bots.every((b) => b.state.phase === 'lobby'), 3000, 'lobby again');
     check(bots[0].state.code === res.code && bots[0].state.players.every((p) => p.score === 0), 'back in lobby, same room code, scores reset');
-    host.socket.emit('settings', { category: 'demonslayer', count: 5 });
-    await sleep(100);
+    check([...bots[0].state.settings.categories].sort().join() === [...TOPICS].sort().join(), 'topic selection kept for the next round');
     await host.emit('start', {});
     await waitFor(() => host.state.phase === 'question', 5000, 'round 2 starts');
     check(true, 'second round started in the same room');

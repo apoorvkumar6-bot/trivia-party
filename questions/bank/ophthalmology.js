@@ -1,0 +1,26 @@
+// Ophthalmology — board-style fallbacks, used when the MedMCQA dataset API is unreachable.
+// Entry: { q, a: correct answer, w: [3 wrong answers], src? }
+module.exports = [
+  {q: "Most common PRIMARY intraocular malignancy in adults?",a: "Uveal melanoma",w: ["Retinoblastoma","Primary vitreoretinal lymphoma","Choroidal osteoma"]},
+  {q: "Retinoblastoma is caused by mutations in a gene located on chromosome…",a: "13q14",w: ["11p13","17q21","3p25"]},
+  {q: "Birdshot chorioretinopathy is most strongly associated with…",a: "HLA-A29",w: ["HLA-B27","HLA-B51","HLA-DR4"]},
+  {q: "Behçet's disease uveitis is most associated with…",a: "HLA-B51",w: ["HLA-A29","HLA-B27","HLA-DR15"]},
+  {q: "Stargardt disease is most commonly caused by mutations in…",a: "ABCA4",w: ["BEST1","RPE65","RS1"]},
+  {q: "Classic electrophysiology in Best vitelliform macular dystrophy?",a: "Abnormal EOG with normal full-field ERG",w: ["Normal EOG with flat ERG","Electronegative ERG","Delayed VEP only"]},
+  {q: "ROP Zone I is a circle centred on the disc with a radius of…",a: "Twice the disc–fovea distance",w: ["Equal to the disc–fovea distance","Three disc diameters","Half the disc–ora distance"]},
+  {q: "Hollenhorst plaques are composed of…",a: "Cholesterol",w: ["Calcium","Platelet–fibrin","Talc"]},
+  {q: "Most common organism isolated in the Endophthalmitis Vitrectomy Study?",a: "Coagulase-negative staphylococci",w: ["Staphylococcus aureus","Streptococcus species","Pseudomonas aeruginosa"]},
+  {q: "In the EVS, immediate vitrectomy benefited eyes presenting with vision of…",a: "Light perception only",w: ["Hand motions or better","20/400 or better","Any vision worse than 20/40"]},
+  {q: "DRCR.net Protocol T: aflibercept was superior at 1 year for baseline VA of…",a: "20/50 or worse",w: ["20/32 to 20/40","20/25 or better","No difference at any VA"]},
+  {q: "A Gass stage 4 macular hole is a full-thickness hole with…",a: "Complete posterior vitreous detachment",w: ["Vitreomacular traction only","An operculum but no PVD","Foveal detachment without a defect"]},
+  {q: "\"Headlight in the fog\" appearance is classic for…",a: "Toxoplasma retinochoroiditis",w: ["CMV retinitis","Candida endophthalmitis","Acute retinal necrosis"]},
+  {q: "\"Pizza-pie\" / \"cottage cheese and ketchup\" retinitis in AIDS suggests…",a: "CMV retinitis",w: ["Toxoplasmosis","Syphilitic retinitis","PORN"]},
+  {q: "AAO-recommended maximum hydroxychloroquine daily dose?",a: "≤5 mg/kg real body weight",w: ["≤6.5 mg/kg ideal body weight","≤400 mg regardless of weight","≤3 mg/kg ideal body weight"]},
+  {q: "Cornea verticillata is classically caused by which drug?",a: "Amiodarone",w: ["Ethambutol","Tamsulosin","Topiramate"]},
+  {q: "Kayser–Fleischer rings are copper deposits in…",a: "Descemet's membrane",w: ["Bowman's layer","Corneal stroma","Corneal epithelium"]},
+  {q: "In the ONTT, which arm had a higher rate of recurrent optic neuritis?",a: "Oral prednisone alone",w: ["IV methylprednisolone","Placebo","No difference among arms"]},
+  {q: "Dalen–Fuchs nodules are characteristic of…",a: "Sympathetic ophthalmia",w: ["Sarcoidosis only","Serpiginous choroiditis","Multifocal choroiditis"]},
+  {q: "Typical direction of lens subluxation in Marfan syndrome?",a: "Superotemporal",w: ["Inferonasal","Inferotemporal","Posterior into vitreous"]},
+  {q: "Most common mtDNA mutation in Leber hereditary optic neuropathy?",a: "m.11778G>A (ND4)",w: ["m.3460G>A (ND1)","m.14484T>C (ND6)","m.8993T>G (ATP6)"]},
+  {q: "Angioid streaks are most commonly associated with…",a: "Pseudoxanthoma elasticum",w: ["Marfan syndrome","Neurofibromatosis type 1","Tuberous sclerosis"]},
+];

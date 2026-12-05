@@ -6,14 +6,29 @@ const bank = require('./bank');
 const TIMEOUT_MS = Number(process.env.FETCH_TIMEOUT_MS || 4000);
 const OFFLINE = process.env.TRIVIA_OFFLINE === '1'; // force built-in bank (tests)
 
+// Topic registry. `icon` names an SVG in public/icons.js; `group` is the lobby heading.
 const CATEGORIES = [
-  { id: 'mcu', name: 'Marvel Cinematic Universe', emoji: '🦸' },
-  { id: 'harrypotter', name: 'Harry Potter', emoji: '⚡' },
-  { id: 'demonslayer', name: 'Demon Slayer', emoji: '🗡️' },
-  { id: 'aot', name: 'Attack on Titan', emoji: '🧱' },
-  { id: 'ophthalmology', name: 'Ophthalmology', emoji: '👁️' },
-  { id: 'food', name: 'Food', emoji: '🍕' },
+  { id: 'generalknowledge', name: 'General Knowledge', icon: 'bulb', group: 'Knowledge' },
+  { id: 'geography', name: 'Geography', icon: 'globe', group: 'Knowledge' },
+  { id: 'flags', name: 'Flags & Capitals', icon: 'flag', group: 'Knowledge' },
+  { id: 'history', name: 'History', icon: 'landmark', group: 'Knowledge' },
+  { id: 'science', name: 'Science', icon: 'flask', group: 'Knowledge' },
+  { id: 'space', name: 'Space & Astronomy', icon: 'planet', group: 'Knowledge' },
+  { id: 'mythology', name: 'Mythology', icon: 'bolt', group: 'Knowledge' },
+  { id: 'moviestv', name: 'Movies & TV', icon: 'film', group: 'Pop culture' },
+  { id: 'indiancinema', name: 'Indian Cinema', icon: 'clapper', group: 'Pop culture' },
+  { id: 'friends', name: 'Friends', icon: 'coffee', group: 'Pop culture' },
+  { id: 'mcu', name: 'Marvel Cinematic Universe', icon: 'shield', group: 'Pop culture' },
+  { id: 'starwars', name: 'Star Wars', icon: 'star', group: 'Pop culture' },
+  { id: 'harrypotter', name: 'Harry Potter', icon: 'wand', group: 'Pop culture' },
+  { id: 'pokemon', name: 'Pokémon', icon: 'pokeball', group: 'Pop culture' },
+  { id: 'demonslayer', name: 'Demon Slayer', icon: 'sword', group: 'Pop culture' },
+  { id: 'aot', name: 'Attack on Titan', icon: 'wall', group: 'Pop culture' },
+  { id: 'videogames', name: 'Video Games', icon: 'gamepad', group: 'Pop culture' },
+  { id: 'ophthalmology', name: 'Ophthalmology', icon: 'eye', group: 'Special' },
+  { id: 'food', name: 'Food', icon: 'utensils', group: 'Special' },
 ];
+const CATEGORY_IDS = new Set(CATEGORIES.map((c) => c.id));
 
 async function getJson(url) {
   const res = await fetch(url, {
@@ -43,12 +58,18 @@ function valid(item) {
   return true;
 }
 
-// ---------- The Trivia API (MCU, Harry Potter, Food) ----------
+// ---------- The Trivia API ----------
+// `params` is e.g. "categories=geography" or "tags=work:star-wars". Comma-separated tags are
+// OR'ed by the API but it also returns loosely related items, so for tag queries we keep only
+// questions that actually carry one of the requested tags.
 async function fromTheTriviaApi(params, limit) {
   const url = `https://the-trivia-api.com/v2/questions?limit=${Math.min(limit, 50)}&${params}`;
   const data = await getJson(url);
+  const m = /(?:^|&)tags=([^&]+)/.exec(params);
+  const wanted = m ? decodeURIComponent(m[1]).split(',') : null;
   return (Array.isArray(data) ? data : [])
     .filter((d) => (d.type || 'text_choice') === 'text_choice')
+    .filter((d) => !wanted || (d.tags || []).some((t) => wanted.includes(t)))
     .map((d) => ({
       q: clean(d.question && d.question.text),
       a: clean(d.correctAnswer),
@@ -57,15 +78,29 @@ async function fromTheTriviaApi(params, limit) {
     }));
 }
 
-// ---------- Open Trivia DB (Attack on Titan matches from Anime & Manga) ----------
-async function fromOpenTdbAot() {
-  const data = await getJson('https://opentdb.com/api.php?amount=50&category=31&type=multiple&encode=url3986');
-  if (data.response_code !== 0) return [];
-  const dec = (s) => decodeURIComponent(s);
-  return data.results
-    .map((r) => ({ q: dec(r.question), a: dec(r.correct_answer), w: r.incorrect_answers.map(dec), src: 'Open Trivia DB' }))
-    .filter((r) => /attack on titan|shingeki|titan/i.test(r.q));
+// ---------- Open Trivia DB ----------
+// OpenTDB allows one request per 5 s per IP, so results are cached per category for
+// 15 minutes and a request is skipped (→ built-in fallback) if one was made too recently.
+const OTDB_TTL_MS = 15 * 60 * 1000;
+const otdbCache = new Map(); // category -> { at, items }
+let otdbLastAt = 0;
+async function fromOpenTdb(category, keywordRe) {
+  let entry = otdbCache.get(category);
+  if (!entry || Date.now() - entry.at > OTDB_TTL_MS) {
+    if (Date.now() - otdbLastAt < 5200) return entry ? filterOtdb(entry.items, keywordRe) : [];
+    otdbLastAt = Date.now();
+    const data = await getJson(`https://opentdb.com/api.php?amount=50&category=${category}&type=multiple&encode=url3986`);
+    if (data.response_code !== 0) return entry ? filterOtdb(entry.items, keywordRe) : [];
+    const dec = (s) => decodeURIComponent(s);
+    entry = {
+      at: Date.now(),
+      items: data.results.map((r) => ({ q: dec(r.question), a: dec(r.correct_answer), w: r.incorrect_answers.map(dec), src: 'Open Trivia DB' })),
+    };
+    otdbCache.set(category, entry);
+  }
+  return filterOtdb(entry.items, keywordRe);
 }
+const filterOtdb = (items, re) => (re ? items.filter((r) => re.test(r.q) || re.test(r.a)) : items);
 
 // ---------- MedMCQA via Hugging Face datasets-server (Ophthalmology) ----------
 const MEDMCQA_BASE = 'https://datasets-server.huggingface.co/filter?dataset=openlifescienceai/medmcqa&config=default&split=train';
@@ -219,16 +254,40 @@ function warmUp() {
   refillMed().catch((e) => console.warn('[questions] MedMCQA warm-up failed:', e.message));
 }
 
-// ---------- Public API ----------
+// ---------- Live sources per topic ----------
+// Each entry returns a promise of questions; results from several sources are merged.
+const tapi = (params) => (n) => fromTheTriviaApi(params, n + 8);
+const otdb = (cat, re) => () => fromOpenTdb(cat, re);
+const SOURCES = {
+  generalknowledge: [tapi('categories=general_knowledge')],
+  geography: [tapi('categories=geography')],
+  flags: [tapi('tags=topic:flags,place:capital-cities')],
+  history: [tapi('categories=history')],
+  science: [tapi('categories=science')],
+  space: [tapi('tags=science:astronomy,science:space-exploration')],
+  mythology: [tapi('tags=topic:mythology,topic:greek-mythology,topic:norse-mythology,topic:egyptian-mythology'), otdb(20)],
+  moviestv: [tapi('categories=film_and_tv')],
+  indiancinema: [tapi('tags=topic:indian-cinema')],
+  friends: [tapi('tags=work:friends'), otdb(14, /\bfriends\b|ross|rachel|chandler|monica|joey|phoebe/i)],
+  mcu: [tapi('tags=work:marvel-cinematic-universe')],
+  starwars: [tapi('tags=work:star-wars'), otdb(11, /star wars|jedi|sith|skywalker|vader|yoda/i)],
+  harrypotter: [tapi('tags=work:harry-potter')],
+  pokemon: [tapi('tags=work:pokemon'), otdb(15, /pok[eé]mon|pikachu/i)],
+  demonslayer: [], // built-in, Wikipedia-researched bank only
+  aot: [otdb(31, /attack on titan|shingeki|titan/i)],
+  videogames: [tapi('tags=topic:video-games'), otdb(15)],
+  ophthalmology: [(n) => fromMedMcqa(n)],
+  food: [tapi('categories=food_and_drink')],
+};
+
 async function fetchOnline(category, count) {
-  switch (category) {
-    case 'mcu': return fromTheTriviaApi('tags=work:marvel-cinematic-universe', count + 5);
-    case 'harrypotter': return fromTheTriviaApi('tags=work:harry-potter', count + 5);
-    case 'food': return fromTheTriviaApi('categories=food_and_drink', count + 5);
-    case 'ophthalmology': return fromMedMcqa(count);
-    case 'aot': return fromOpenTdbAot();
-    default: return []; // demonslayer: built-in, web-researched bank only
+  const fns = SOURCES[category] || [];
+  const results = await Promise.allSettled(fns.map((fn) => fn(count)));
+  const ok = results.filter((r) => r.status === 'fulfilled').flatMap((r) => r.value);
+  if (!ok.length && results.some((r) => r.status === 'rejected')) {
+    throw new Error(results.find((r) => r.status === 'rejected').reason.message);
   }
+  return ok;
 }
 
 /**
@@ -267,8 +326,53 @@ async function getQuestions(category, count, used = new Set()) {
   add(shuffle(online), true);
   add(shuffle(builtIn), true);
 
-  const onlineUsed = pick.filter((p) => online.some((o) => keyOf(o.q) === p.key)).length;
-  return { questions: shuffle(pick), onlineUsed, onlineError };
+  const onlineKeys = new Set(online.map((o) => keyOf(o.q)));
+  const onlineUsed = pick.filter((p) => onlineKeys.has(p.key)).length;
+  return { questions: shuffle(pick.map((p) => ({ ...p, category }))), onlineUsed, onlineError };
 }
 
-module.exports = { CATEGORIES, getQuestions, shuffle, warmUp, _internal: { medRowToQuestion, cleanExplanation } };
+/**
+ * Questions for a multi-topic game: `count` split evenly across `categories`
+ * (remainder to random topics), shortfalls topped up from the other topics, then shuffled.
+ */
+async function getMixedQuestions(categories, count, used = new Set()) {
+  const cats = [...new Set(categories)].filter((c) => CATEGORY_IDS.has(c));
+  if (!cats.length) cats.push(CATEGORIES[0].id);
+  if (cats.length === 1) return getQuestions(cats[0], count, used);
+
+  // With more topics than questions, pick `count` random topics (1 question each).
+  const active = cats.length > count ? shuffle(cats).slice(0, count) : cats;
+  const share = new Map(active.map((c) => [c, Math.floor(count / active.length)]));
+  for (const c of shuffle(active).slice(0, count % active.length)) share.set(c, share.get(c) + 1);
+
+  // Ask each topic for a few spares so shortfalls can be filled from the others.
+  const spare = Math.ceil(count / active.length);
+  const results = await Promise.all(active.map((c) => getQuestions(c, share.get(c) + spare, used)));
+
+  const seen = new Set();
+  const pick = [];
+  const leftovers = [];
+  results.forEach((r, i) => {
+    let taken = 0;
+    for (const q of r.questions) {
+      if (seen.has(q.key)) continue;
+      if (taken < share.get(active[i])) { seen.add(q.key); pick.push(q); taken++; } else leftovers.push(q);
+    }
+  });
+  for (const q of shuffle(leftovers)) {
+    if (pick.length >= count) break;
+    if (!seen.has(q.key)) { seen.add(q.key); pick.push(q); }
+  }
+  const errors = results.map((r) => r.onlineError).filter(Boolean);
+  const onlineUsed = results.reduce((s, r) => s + r.onlineUsed, 0);
+  return {
+    questions: shuffle(pick).slice(0, count),
+    onlineUsed: Math.min(onlineUsed, count),
+    onlineError: errors.length ? errors.join('; ') : null,
+  };
+}
+
+module.exports = {
+  CATEGORIES, CATEGORY_IDS, getQuestions, getMixedQuestions, shuffle, warmUp,
+  _internal: { medRowToQuestion, cleanExplanation },
+};

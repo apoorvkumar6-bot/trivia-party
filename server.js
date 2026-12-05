@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
-const { CATEGORIES, getQuestions, shuffle, warmUp } = require('./questions/sources');
+const { CATEGORIES, CATEGORY_IDS, getMixedQuestions, shuffle, warmUp } = require('./questions/sources');
 
 const PORT = Number(process.env.PORT || 3000);
 const QUESTION_MS = Number(process.env.QUESTION_MS || 15000);
@@ -66,7 +66,7 @@ function createRoom() {
     hostId: null,
     players: new Map(),
     phase: 'lobby', // lobby | loading | question | reveal | final
-    settings: { category: CATEGORIES[0].id, count: 10 },
+    settings: { categories: [CATEGORIES[0].id], count: 10 },
     questions: [],
     qIndex: -1,
     questionStart: 0,
@@ -115,7 +115,7 @@ function publicState(room, forPlayer) {
     gameId: room.gameId,
   };
   if ((room.phase === 'question' || room.phase === 'reveal') && q) {
-    state.question = { text: q.q, choices: q.choices, deadline: room.deadline, category: room.settings.category };
+    state.question = { text: q.q, choices: q.choices, deadline: room.deadline, category: q.category };
     const mine = forPlayer && room.answers.get(forPlayer.id);
     state.yourAnswer = mine ? mine.choice : null;
   }
@@ -158,14 +158,14 @@ async function startGame(room) {
   broadcast(room);
 
   const started = Date.now();
-  const { questions, onlineUsed, onlineError } = await getQuestions(room.settings.category, room.settings.count, room.usedKeys);
+  const { questions, onlineUsed, onlineError } = await getMixedQuestions(room.settings.categories, room.settings.count, room.usedKeys);
   if (onlineError) console.warn(`[room ${room.code}] online source failed (${onlineError}); using built-in questions`);
   if (!rooms.has(room.code) || room.gameId !== gameId) return; // room gone or restarted meanwhile
 
   room.questions = questions.map((item) => {
     const choices = shuffle([item.a, ...item.w]);
     room.usedKeys.add(item.key);
-    return { q: item.q, choices, answer: choices.indexOf(item.a), exp: item.exp, src: item.src };
+    return { q: item.q, choices, answer: choices.indexOf(item.a), exp: item.exp, src: item.src, category: item.category };
   });
   room.sourceNote = onlineUsed ? `${onlineUsed} live questions` : 'built-in questions';
   const wait = Math.max(0, MIN_LOADING_MS - (Date.now() - started));
@@ -300,10 +300,21 @@ io.on('connection', (socket) => {
   const isHost = () => room && player && room.hostId === player.id;
 
   socket.on('settings', (data) => {
-    if (!isHost() || room.phase !== 'lobby') return;
-    const cat = CATEGORIES.find((c) => c.id === (data && data.category));
-    const count = Number(data && data.count);
-    if (cat) room.settings.category = cat.id;
+    if (!isHost() || room.phase !== 'lobby' || !data) return;
+    // { categories: [...] } replaces the selection; { toggle: id } adds/removes one topic.
+    if (Array.isArray(data.categories)) {
+      const next = [...new Set(data.categories.filter((id) => CATEGORY_IDS.has(id)))];
+      if (next.length) room.settings.categories = next;
+    }
+    if (data.toggle && CATEGORY_IDS.has(data.toggle)) {
+      const cur = room.settings.categories;
+      if (cur.includes(data.toggle)) {
+        if (cur.length > 1) room.settings.categories = cur.filter((id) => id !== data.toggle); // keep at least one
+      } else {
+        room.settings.categories = CATEGORIES.map((c) => c.id).filter((id) => id === data.toggle || cur.includes(id));
+      }
+    }
+    const count = Number(data.count);
     if (COUNTS.includes(count)) room.settings.count = count;
     touch(room);
     broadcast(room);

@@ -3,25 +3,28 @@
 A real-time multiplayer trivia game you share with friends through a link. One person hosts, everyone else joins on their phones and answers the same question at the same time.
 
 - Rooms get a 4-letter code and an invite link (`https://your-app/?room=ABCD`).
-- The host picks a category and 5, 10 or 15 questions.
+- The host picks one or more of 19 topics (questions are mixed evenly) and 5, 10 or 15 questions.
 - Each question has a 15-second timer. A correct answer is worth 500 points plus a speed bonus of up to 500.
 - After each question you see the correct answer, a short explanation (where one exists) and a live leaderboard that animates as ranks change.
 - The game ends with a top-3 podium and confetti. **Play again** keeps the same room.
 - If someone closes the tab or loses signal, they reopen the link and are back in the game with their score. If the host leaves for more than 20 s, the next player becomes host.
-- The layout is built for phones: big tappable buttons, sound effects and a 🔊 mute toggle.
+- The design is black and minimal with a gold accent and line icons. It's built for phones (big tap targets, text that always fits, even at 360 px wide) and has soft sound effects with a mute toggle.
 
-## Categories and where the questions come from
+## Topics and where the questions come from
 
-| Category | Source |
-|---|---|
-| Marvel Cinematic Universe | [The Trivia API](https://the-trivia-api.com) (`work:marvel-cinematic-universe`) |
-| Harry Potter | The Trivia API (`work:harry-potter`) |
-| Food | The Trivia API (`food_and_drink`) |
-| Ophthalmology | [MedMCQA](https://huggingface.co/datasets/openlifescienceai/medmcqa) (Pal et al., PMLR 2022): about 4,600 single-answer ophthalmology questions from AIIMS/NEET-PG exams, fetched through the Hugging Face datasets API |
-| Attack on Titan | Open Trivia DB anime questions that mention AoT, plus a built-in set |
-| Demon Slayer | Built-in set |
+| Topic | Live source | Built-in |
+|---|---|---|
+| General Knowledge, Geography, History, Science, Movies & TV, Food | [The Trivia API](https://the-trivia-api.com) categories | fallback set |
+| Flags & Capitals, Space & Astronomy | The Trivia API tags | fallback set |
+| Mythology, Video Games | The Trivia API tags + [Open Trivia DB](https://opentdb.com) | fallback set |
+| Marvel Cinematic Universe, Harry Potter | The Trivia API (`work:` tags) | fallback set |
+| Star Wars, Friends, Pokémon | The Trivia API + Open Trivia DB keyword matches | main set, from Wikipedia |
+| Indian Cinema | The Trivia API (only a couple of questions) | main set, from Wikipedia |
+| Attack on Titan | Open Trivia DB anime questions that mention AoT | main set, from Wikipedia |
+| Demon Slayer | none | main set, from Wikipedia |
+| Ophthalmology | [MedMCQA](https://huggingface.co/datasets/openlifescienceai/medmcqa) (Pal et al., PMLR 2022): about 4,600 single-answer ophthalmology questions from AIIMS/NEET-PG exams, fetched through the Hugging Face datasets API | board-level fallback set |
 
-The built-in Demon Slayer and Attack on Titan questions were written from facts on the Wikipedia articles for each series, and each question links to its source. Every category also has a built-in fallback set (`questions/bank.js`), so the game still works if an API is down.
+Built-in questions live in `questions/bank/<topic>.js`, one file per topic, with at least 15 per topic so a full game works even if every API is down. The fan-topic sets were written only from facts on the linked Wikipedia pages, and each question links to its source.
 
 MedMCQA has some noisy rows. The server keeps only rows whose explanation names the keyed answer, drops picture-based and "all of the above"-style questions, and fixes the dataset's dropped-"rt" typos (e.g. "aery" → "artery").
 
@@ -109,9 +112,9 @@ WebSockets work on both platforms with no extra setup.
 
 ```
 server.js            Express + Socket.IO server, rooms, game loop, reconnects, cleanup
-questions/sources.js Fetches and filters The Trivia API, Open Trivia DB and MedMCQA, with fallback
-questions/bank.js    Built-in questions (Demon Slayer, AoT, ophthalmology, and fallbacks)
-public/              Mobile web client (no build step): index.html, style.css, app.js, sound.js
+questions/sources.js Topic list, live sources (The Trivia API, Open Trivia DB, MedMCQA), multi-topic mixing, fallback
+questions/bank/      Built-in questions, one file per topic
+public/              Mobile web client (no build step): index.html, style.css, app.js, sound.js, icons.js
 test/simulate.js     Multi-player end-to-end simulation
 render.yaml          Render blueprint
 ```
@@ -120,4 +123,5 @@ render.yaml          Render blueprint
 
 - Questions from [The Trivia API](https://the-trivia-api.com) (free for non-commercial use) and [Open Trivia DB](https://opentdb.com) (CC BY-SA 4.0).
 - [MedMCQA](https://medmcqa.github.io) (Apache-2.0).
-- Built-in anime questions based on facts from Wikipedia (CC BY-SA 4.0).
+- Built-in fan-topic questions based on facts from Wikipedia (CC BY-SA 4.0).
+- Icons drawn in the style of [Lucide](https://lucide.dev) (ISC). Fonts: Inter and JetBrains Mono (SIL OFL).
